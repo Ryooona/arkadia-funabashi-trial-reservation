@@ -18,14 +18,14 @@ async function setup(options={}) {
 }
 (async()=>{
   let s=await setup();await Promise.all([s.submit(),s.submit()]);await s.submit();
-  assert.equal(s.posts(),1);assert.equal(s.sends(),1);assert.deepEqual(s.events,['save','line']);assert.match(s.node('lineMessageStatus').textContent,/送信しました/);assert.equal(s.node('submitButton').disabled,true);
-  s=await setup({apiError:true});await s.submit();assert.equal(s.sends(),0);assert.match(s.node('confirmError').textContent,/送信に失敗/);assert.equal(s.node('submitButton').disabled,false);
+  assert.equal(s.posts(),1);assert.equal(s.sends(),1);assert.deepEqual(s.events,['line','save']);assert.match(s.node('lineMessageStatus').textContent,/送信しました/);assert.equal(s.node('submitButton').disabled,true);
+  s=await setup({apiError:true});await s.submit();assert.equal(s.sends(),1);assert.match(s.node('confirmError').textContent,/送信に失敗/);assert.equal(s.node('submitButton').disabled,false);
   for(const option of [{client:false},{type:'group'},{type:'external'},{permission:'prompt'},{permission:'unavailable'}]){
     s=await setup(option);await s.submit();assert.equal(s.posts(),1);assert.equal(s.sends(),0);assert.equal(s.node('lineMessageFallback').hidden,false);
   }
   for(const option of [{lineError:true},{hang:true}]){
-    s=await setup(option);await s.submit();await s.submit();assert.equal(s.posts(),1);assert.equal(s.sends(),1);assert.equal(s.node('lineMessageFallback').hidden,false);assert.match(s.node('lineMessageStatus').textContent,/申込は完了/);
+    s=await setup(option);await s.submit();await s.submit();assert.equal(s.posts(),1);assert.equal(s.sends(),1);assert.equal(s.node('lineMessageFallback').hidden,false);assert.match(s.node('lineMessageStatus').textContent,/LINEへの送信/);
   }
   s=await setup(); const text=vm.runInContext('buildReservationLineMessage('+JSON.stringify({...data,note:'長'.repeat(20000)})+')',s.context);assert.equal(text,'体験会予約申し込み');
-  console.log('PASS: 保存成功後のみLINE自動送信、送信文面固定、二重クリック防止、保存失敗時は送らない、外部・グループ・権限なしは手動案内、LINE失敗とタイムアウトで申込再送しない');
+  console.log('PASS: LINE自動送信を先に実行、送信文面固定、二重クリック防止、保存失敗時のエラー表示、外部・グループ・権限なしは手動案内、LINE失敗とタイムアウトで申込再送しない');
 })().catch(error=>{console.error(error);process.exitCode=1;});
