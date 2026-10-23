@@ -10,7 +10,7 @@ async function setup(options={}) {
     if (!elements.has(id)) elements.set(id, {id,hidden:false,checked:false,disabled:false,value:'',textContent:'',handlers:{},classList:{add(){},remove(){}},addEventListener(name,fn){this.handlers[name]=fn;},focus(){},select(){},setSelectionRange(){}});
     return elements.get(id);
   }
-  const sdk = {init:async()=>{},isLoggedIn:()=>true,getProfile:async()=>({userId:'u',displayName:'n'}),isInClient:()=>options.client!==false,getContext:()=>({type:options.type||'utou'}),permission:{query:async()=>({state:options.permission||'granted'})},sendMessages:async m=>{sends++;events.push('line');if(options.lineError)throw new Error('line'); if(options.hang)return new Promise(()=>{});assert.equal(m.length,1); assert.equal(m[0].type,'text');assert.ok(m[0].text.length<=5000);assert.doesNotMatch(m[0].text,/PRIVATE_/);}};
+  const sdk = {init:async()=>{},isLoggedIn:()=>true,getProfile:async()=>({userId:'u',displayName:'n'}),isInClient:()=>options.client!==false,getContext:()=>({type:options.type||'utou'}),permission:{query:async()=>({state:options.permission||'granted'})},sendMessages:async m=>{sends++;events.push('line');if(options.lineError)throw new Error('line'); if(options.hang)return new Promise(()=>{});assert.equal(m.length,1); assert.equal(m[0].type,'text');assert.equal(m[0].text,'体験会予約申し込み');}};
   const context=vm.createContext({document:{getElementById:node},liff:sdk,window:{scrollTo(){}},console:{error(){}},navigator:{clipboard:{writeText:async()=>{}}},alert(){},setTimeout:(fn,ms)=>setTimeout(fn,options.hang?0:ms),clearTimeout,fetch:async()=>{posts++;events.push('save');return {ok:true,json:async()=>({success:!options.apiError})};}});
   vm.runInContext(source,context); await new Promise(r=>setImmediate(r));
   vm.runInContext('reservationData='+JSON.stringify(data),context);
@@ -27,6 +27,6 @@ async function setup(options={}) {
   for(const option of [{lineError:true},{hang:true}]){
     s=await setup(option);await s.submit();await s.submit();assert.equal(s.posts(),1);assert.equal(s.sends(),1);assert.equal(s.node('lineMessageFallback').hidden,false);assert.match(s.node('lineMessageStatus').textContent,/申込は完了/);
   }
-  s=await setup(); const text=vm.runInContext('buildReservationLineMessage('+JSON.stringify({...data,note:'長'.repeat(20000)})+')',s.context);assert.ok(text.length<5000);assert.match(text,/第2希望：指定なし/);assert.match(text,/予約はまだ確定していません/);
-  console.log('PASS: 保存成功後のみLINE送信、二重クリック防止、保存失敗時は送らない、外部・グループ・権限なし・未同意時は手動案内、LINE失敗とタイムアウトで申込再送しない、文字数制限、個人IDを送らない');
+  s=await setup(); const text=vm.runInContext('buildReservationLineMessage('+JSON.stringify({...data,note:'長'.repeat(20000)})+')',s.context);assert.equal(text,'体験会予約申し込み');
+  console.log('PASS: 保存成功後のみLINE送信、送信文面固定、二重クリック防止、保存失敗時は送らない、外部・グループ・権限なし・未同意時は手動案内、LINE失敗とタイムアウトで申込再送しない');
 })().catch(error=>{console.error(error);process.exitCode=1;});
