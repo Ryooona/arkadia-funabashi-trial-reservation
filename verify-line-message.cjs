@@ -14,19 +14,18 @@ async function setup(options={}) {
   const context=vm.createContext({document:{getElementById:node},liff:sdk,window:{scrollTo(){}},console:{error(){}},navigator:{clipboard:{writeText:async()=>{}}},alert(){},setTimeout:(fn,ms)=>setTimeout(fn,options.hang?0:ms),clearTimeout,fetch:async()=>{posts++;events.push('save');return {ok:true,json:async()=>({success:!options.apiError})};}});
   vm.runInContext(source,context); await new Promise(r=>setImmediate(r));
   vm.runInContext('reservationData='+JSON.stringify(data),context);
-  node('lineMessageConsent').checked=options.consent!==false;
   return {context,node,events,submit:()=>node('submitButton').handlers.click(),posts:()=>posts,sends:()=>sends};
 }
 (async()=>{
   let s=await setup();await Promise.all([s.submit(),s.submit()]);await s.submit();
   assert.equal(s.posts(),1);assert.equal(s.sends(),1);assert.deepEqual(s.events,['save','line']);assert.match(s.node('lineMessageStatus').textContent,/送信しました/);assert.equal(s.node('submitButton').disabled,true);
   s=await setup({apiError:true});await s.submit();assert.equal(s.sends(),0);assert.match(s.node('confirmError').textContent,/送信に失敗/);assert.equal(s.node('submitButton').disabled,false);
-  for(const option of [{client:false},{type:'group'},{type:'external'},{permission:'prompt'},{permission:'unavailable'},{consent:false}]){
+  for(const option of [{client:false},{type:'group'},{type:'external'},{permission:'prompt'},{permission:'unavailable'}]){
     s=await setup(option);await s.submit();assert.equal(s.posts(),1);assert.equal(s.sends(),0);assert.equal(s.node('lineMessageFallback').hidden,false);
   }
   for(const option of [{lineError:true},{hang:true}]){
     s=await setup(option);await s.submit();await s.submit();assert.equal(s.posts(),1);assert.equal(s.sends(),1);assert.equal(s.node('lineMessageFallback').hidden,false);assert.match(s.node('lineMessageStatus').textContent,/申込は完了/);
   }
   s=await setup(); const text=vm.runInContext('buildReservationLineMessage('+JSON.stringify({...data,note:'長'.repeat(20000)})+')',s.context);assert.equal(text,'体験会予約申し込み');
-  console.log('PASS: 保存成功後のみLINE送信、送信文面固定、二重クリック防止、保存失敗時は送らない、外部・グループ・権限なし・未同意時は手動案内、LINE失敗とタイムアウトで申込再送しない');
+  console.log('PASS: 保存成功後のみLINE自動送信、送信文面固定、二重クリック防止、保存失敗時は送らない、外部・グループ・権限なしは手動案内、LINE失敗とタイムアウトで申込再送しない');
 })().catch(error=>{console.error(error);process.exitCode=1;});
