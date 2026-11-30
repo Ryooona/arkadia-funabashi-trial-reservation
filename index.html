@@ -669,7 +669,8 @@
     let reservationData = null;
     let reservationSaved = false;
     let submissionInProgress = false;
-    let canSendLineMessage = false;
+    let lineMessageReady = false;
+    let lineMessageError = '';
 
 
     const inputScreen =
@@ -726,26 +727,33 @@
         lineDisplayName =
           profile.displayName || '';
 
-        // 送信先は起動元の1対1トーク。公式LINEのトークから開いた場合に自動送信する。
-        try {
-          const context = liff.getContext();
-          const inOfficialLineChat = liff.isInClient() && context && context.type === 'utou';
-          if (inOfficialLineChat && liff.permission && typeof liff.permission.query === 'function') {
-            let permission = await liff.permission.query('chat_message.write');
-            if (permission.state !== 'granted' && typeof liff.permission.request === 'function') {
-              try {
-                await liff.permission.request('chat_message.write');
-                permission = await liff.permission.query('chat_message.write');
-              } catch (_) {}
-            }
-            canSendLineMessage = permission.state === 'granted';
-          }
-        } catch (_) {
-          canSendLineMessage = false;
+        // 求人フォームと同じ条件で、起動元の公式LINE 1対1トークへ
+        // 通常テキスト→Flex Messageを送信できる状態だけ受付を進める。
+        const context = liff.getContext();
+        const inOfficialLineChat = liff.isInClient() && context && context.type === 'utou';
+        if (!inOfficialLineChat) {
+          throw new Error('公式LINEの1対1トークからこのフォームを開いてください。');
         }
-        document.getElementById('lineMessageNotice').textContent = canSendLineMessage
-          ? '申込完了後、「体験会予約申し込み」を公式LINEのトークへ自動送信します。'
-          : '申込完了後、LINEへ自動送信できない場合は画面に案内を表示します。';
+
+        if (!liff.permission || typeof liff.permission.query !== 'function') {
+          throw new Error('LINE通知の許可を確認できませんでした。公式LINEから開き直してください。');
+        }
+
+        let permission = await liff.permission.query('chat_message.write');
+        if (permission.state === 'prompt' && typeof liff.permission.requestAll === 'function') {
+          await liff.permission.requestAll();
+          permission = await liff.permission.query('chat_message.write');
+        } else if (permission.state !== 'granted' && typeof liff.permission.request === 'function') {
+          await liff.permission.request('chat_message.write');
+          permission = await liff.permission.query('chat_message.write');
+        }
+        if (permission.state !== 'granted') {
+          throw new Error('LINE通知の許可が必要です。許可後にフォームを開き直してください。');
+        }
+
+        lineMessageReady = true;
+        document.getElementById('lineMessageNotice').textContent =
+          '申込完了後、公式LINEへ通常テキストとFlexメッセージを自動送信します。';
 
         confirmButton.disabled = false;
 
@@ -756,8 +764,10 @@
 
         console.error(error);
 
+        lineMessageError = error.message || 'LINE通知の準備に失敗しました。';
+
         inputError.textContent =
-          'LINEとの接続に失敗しました。LINEからもう一度開いてください。';
+          lineMessageError;
 
         inputError.classList.add('show');
 
@@ -1203,6 +1213,7 @@ thirdDateTime:
           console.error(error);
 
           confirmError.textContent =
+            error.message ||
             '送信に失敗しました。時間をおいてもう一度お試しください。';
 
           confirmError.classList.add('show');
@@ -1222,34 +1233,80 @@ thirdDateTime:
     );
 
 
+    function flexReservationRow(label, value) {
+      return {
+        type: 'box',
+        layout: 'vertical',
+        spacing: 'xs',
+        contents: [
+          { type: 'text', text: label, size: 'xs', color: '#6B7280' },
+          { type: 'text', text: value || '未入力', size: 'sm', color: '#111827', wrap: true }
+        ]
+      };
+    }
+
     function buildReservationLineMessage() {
       return '体験会予約申し込み';
     }
 
+    function buildReservationFlexMessage(data) {
+      return {
+        type: 'bubble',
+        size: 'mega',
+        header: {
+          type: 'box',
+          layout: 'vertical',
+          backgroundColor: '#06C755',
+          paddingAll: '16px',
+          contents: [
+            { type: 'text', text: '体験会予約申し込み', color: '#FFFFFF', weight: 'bold', size: 'lg' },
+            { type: 'text', text: '新しい申込があります', color: '#FFFFFF', size: 'xs', margin: 'sm' }
+          ]
+        },
+        body: {
+          type: 'box',
+          layout: 'vertical',
+          spacing: 'md',
+          paddingAll: '16px',
+          contents: [
+            flexReservationRow('代表者名', data.representativeName),
+            flexReservationRow('ご来場人数', data.guestCount),
+            flexReservationRow('第1希望日時', data.firstDateTime),
+            flexReservationRow('第2希望日時', data.secondDateTime),
+            flexReservationRow('第3希望日時', data.thirdDateTime),
+            flexReservationRow('備考・ご質問', data.note || '特になし')
+          ]
+        }
+      };
+    }
+
     async function notifyReservationInLine(data) {
       const status = document.getElementById('lineMessageStatus');
-      const fallback = document.getElementById('lineMessageFallback');
       const text = buildReservationLineMessage(data);
-      document.getElementById('lineMessageText').value = text;
-      if (!canSendLineMessage) {
-        status.textContent = 'LINEへ自動送信できません。申込後に、下の文章を公式LINEのトークへ送信してください。';
-        fallback.hidden = false;
-        return;
+      if (!lineMessageReady) {
+        throw new Error(lineMessageError || 'LINE通知の準備ができていません。公式LINEからフォームを開き直してください。');
       }
-      status.textContent = 'LINEへ申込メッセージを送信しています…';
+      status.textContent = 'LINEへ通知テキストとFlexメッセージを送信しています…';
       let timer;
       try {
         await Promise.race([
-          liff.sendMessages([{ type: 'text', text }]),
+          // 通知音を鳴らす目的の通常テキストを必ず先に送り、Flexを2通目にする。
+          liff.sendMessages([
+            { type: 'text', text },
+            {
+              type: 'flex',
+              altText: '体験会予約申し込み',
+              contents: buildReservationFlexMessage(data)
+            }
+          ]),
           new Promise((_, reject) => {
             timer = setTimeout(() => reject(new Error('LINE_SEND_TIMEOUT')), 15000);
           })
         ]);
-        status.textContent = 'LINEのトークへ申込メッセージを送信しました。';
-        fallback.hidden = true;
-      } catch (_) {
-        status.textContent = 'LINEへの送信を確認できませんでした。申込後、トークに届いていない場合だけ下の文章を送信してください。';
-        fallback.hidden = false;
+        status.textContent = 'LINEのトークへ通知テキストとFlexメッセージを送信しました。';
+      } catch (error) {
+        status.textContent = 'LINE通知を送信できなかったため、予約を完了していません。';
+        throw new Error('LINE通知の送信に失敗しました。トークをミュート解除し、公式LINEからフォームを開き直してもう一度お試しください。', { cause: error });
       } finally {
         clearTimeout(timer);
       }
