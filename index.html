@@ -8,7 +8,8 @@
     content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover"
   >
 
-  <title>Arkadia船橋店 ポーカー体験会 お申し込み</title>
+  <title>ポーカー体験会お申し込みフォーム｜Arkadia船橋店</title>
+  <link rel="icon" type="image/png" href="favicon.png">
 
   <!-- LIFF SDK -->
   <script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
@@ -58,6 +59,19 @@
     h1 {
       margin: 0 0 10px;
       font-size: 24px;
+      line-height: 1.4;
+    }
+
+    .page-title {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .page-title .store-name {
+      color: var(--muted);
+      font-size: 16px;
+      font-weight: 500;
       line-height: 1.4;
     }
 
@@ -283,10 +297,10 @@
 
     <section id="inputScreen" class="screen active">
 
-      <h1>
-  Arkadia船橋店<br>
-  ポーカー体験会 お申し込み
-</h1>
+      <h1 class="page-title">
+        <span>ポーカー体験会 お申し込みフォーム</span>
+        <span class="store-name">Arkadia船橋店</span>
+      </h1>
 
       <div class="description">
         ご希望の日時を第3希望までご入力ください。<br>
